@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HVAC Digital Twin — Carrier 26VNA1</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg: #0e1117;
+    --surface: #161b25;
+    --surface2: #1e2535;
+    --border: #2a3347;
+    --carrier-blue: #003087;
+    --carrier-accent: #0066cc;
+    --carrier-light: #4da6ff;
+    --warm: #ff8c42;
+    --cool: #42b0ff;
+    --green: #2ecc71;
+    --yellow: #f1c40f;
+    --red: #e74c3c;
+    --text: #e8ecf4;
+    --text-dim: #8896b0;
+    --text-muted: #4a5568;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    min-height: 100vh;
+  }
+
+  /* HEADER */
+  .header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .carrier-badge {
+    background: var(--carrier-blue);
+    color: white;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    padding: 4px 8px;
+    border-radius: 2px;
+  }
+  .header-title { font-size: 14px; font-weight: 500; color: var(--text); }
+  .header-sub { font-size: 11px; color: var(--text-dim); font-family: var(--mono); }
+  .sim-badge {
+    display: flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 10px; color: var(--text-dim);
+    border: 1px solid var(--border); border-radius: 4px; padding: 4px 10px;
+  }
+  .sim-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* LAYOUT */
+  .layout {
+    display: grid;
+    grid-template-columns: 280px 1fr 260px;
+    grid-template-rows: auto;
+    gap: 0;
+    height: calc(100vh - 53px);
+  }
+
+  /* PANELS */
+  .panel {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px;
+  }
+  .panel:last-child { border-right: none; border-left: 1px solid var(--border); }
+  .panel-title {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* CENTER CANVAS */
+  .center { background: var(--bg); padding: 16px; overflow-y: auto; }
+
+  /* SECTION LABELS */
+  .section-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin: 16px 0 8px;
+  }
+  .section-label:first-child { margin-top: 0; }
+
+  /* STAT ROWS */
+  .stat-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .stat-row:last-child { border-bottom: none; }
+  .stat-label { color: var(--text-dim); font-size: 12px; }
+  .stat-value { font-family: var(--mono); font-size: 12px; font-weight: 500; }
+  .val-blue { color: var(--carrier-light); }
+  .val-warm { color: var(--warm); }
+  .val-cool { color: var(--cool); }
+  .val-green { color: var(--green); }
+  .val-yellow { color: var(--yellow); }
+  .val-red { color: var(--red); }
+  .val-dim { color: var(--text-dim); }
+
+  /* THERMOSTAT CONTROL */
+  .thermostat-panel {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+  .t-label { font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px; }
+  .t-temp-display {
+    font-family: var(--mono);
+    font-size: 64px;
+    font-weight: 600;
+    line-height: 1;
+    margin: 8px 0;
+    letter-spacing: -2px;
+  }
+  .t-unit { font-size: 24px; color: var(--text-dim); }
+  .t-controls { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+  .t-btn {
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--mono); font-size: 20px;
+    width: 40px; height: 40px; border-radius: 6px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+  }
+  .t-btn:hover { background: var(--border); border-color: var(--carrier-accent); }
+  .t-setpoint { font-family: var(--mono); font-size: 13px; color: var(--text-dim); margin-top: 8px; }
+
+  /* MODE SELECTOR */
+  .mode-selector { display: flex; gap: 6px; margin-bottom: 16px; }
+  .mode-btn {
+    flex: 1; padding: 7px 4px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text-dim); font-family: var(--mono); font-size: 10px;
+    letter-spacing: 0.05em; text-align: center; transition: all 0.15s;
+  }
+  .mode-btn.active { background: var(--carrier-blue); border-color: var(--carrier-accent); color: white; }
+  .mode-btn:hover:not(.active) { border-color: var(--carrier-accent); color: var(--text); }
+
+  /* COMPRESSOR VISUAL */
+  .compressor-ring {
+    width: 80px; height: 80px; border-radius: 50%; margin: 0 auto 8px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative; font-family: var(--mono); font-size: 14px; font-weight: 600;
+  }
+  .ring-track {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 3px solid var(--border);
+  }
+  .ring-fill {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 3px solid transparent;
+    transition: border-color 0.5s;
+  }
+
+  /* WAVEFORM / CHART */
+  .chart-wrapper {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .chart-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px;
+  }
+  .chart-title { font-family: var(--mono); font-size: 10px; color: var(--text-dim); letter-spacing: 0.08em; }
+  canvas { display: block; }
+
+  /* STATUS INDICATORS */
+  .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .status-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+  }
+  .status-card-label { font-size: 10px; color: var(--text-muted); margin-bottom: 4px; font-family: var(--mono); }
+  .status-card-val { font-family: var(--mono); font-size: 18px; font-weight: 600; }
+
+  /* ALERTS */
+  .alert-log { display: flex; flex-direction: column; gap: 6px; }
+  .alert-item {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 4px; padding: 8px 10px;
+    font-family: var(--mono); font-size: 10px; line-height: 1.5;
+    border-left: 3px solid var(--text-muted);
+  }
+  .alert-item.info { border-left-color: var(--carrier-light); }
+  .alert-item.warn { border-left-color: var(--yellow); }
+  .alert-item.ok { border-left-color: var(--green); }
+  .alert-time { color: var(--text-muted); }
+
+  /* RANGE SLIDER */
+  .slider-row { margin-bottom: 12px; }
+  .slider-label-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .slider-label { font-size: 11px; color: var(--text-dim); }
+  .slider-val { font-family: var(--mono); font-size: 11px; color: var(--carrier-light); }
+  input[type=range] {
+    -webkit-appearance: none; width: 100%; height: 3px; border-radius: 2px;
+    background: var(--border); outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--carrier-accent); border: 2px solid var(--bg);
+    cursor: pointer;
+  }
+
+  /* FAULT PANEL */
+  .fault-btn {
+    width: 100%; padding: 8px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text-dim); font-family: var(--mono); font-size: 10px;
+    text-align: left; margin-bottom: 6px; transition: all 0.15s;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .fault-btn:hover { border-color: var(--yellow); color: var(--yellow); }
+  .fault-btn.active { border-color: var(--red); color: var(--red); background: rgba(231,76,60,0.08); }
+  .fault-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+  /* EFFICIENCY METER */
+  .eff-bar-bg {
+    height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; margin: 6px 0 2px;
+  }
+  .eff-bar-fill {
+    height: 100%; border-radius: 4px;
+    background: linear-gradient(90deg, var(--cool), var(--green));
+    transition: width 0.8s ease;
+  }
+
+  .divider { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+
+  /* ZONE MAP */
+  .zone-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .zone-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px;
+  }
+  .zone-name { font-size: 10px; color: var(--text-muted); margin-bottom: 2px; }
+  .zone-temp { font-family: var(--mono); font-size: 20px; font-weight: 600; }
+  .zone-rh { font-family: var(--mono); font-size: 10px; color: var(--text-dim); }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="carrier-badge">CARRIER</div>
+    <div>
+      <div class="header-title">Infinity® 21 Digital Twin — 26VNA1</div>
+      <div class="header-sub">2,400 sq ft · 4BR · 60302 Oak Park IL · Puron Advance™ R-454B</div>
+    </div>
+  </div>
+  <div class="sim-badge">
+    <div class="sim-dot"></div>
+    SIMULATION RUNNING
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- LEFT: THERMOSTAT PROTOTYPE CONTROLS -->
+  <div class="panel">
+    <div class="panel-title">Thermostat Prototype</div>
+
+    <div class="thermostat-panel">
+      <div class="t-label">Indoor Temperature</div>
+      <div class="t-temp-display" id="indoorTemp" style="color: var(--cool)">72<span class="t-unit">°F</span></div>
+      <div class="t-label" style="margin-top:4px">Relative Humidity</div>
+      <div style="font-family:var(--mono);font-size:22px;color:var(--carrier-light)" id="indoorRH">48<span style="font-size:14px;color:var(--text-dim)"> %RH</span></div>
+    </div>
+
+    <div class="section-label">System Mode</div>
+    <div class="mode-selector">
+      <div class="mode-btn" onclick="setMode('HEAT')" id="btn-HEAT">HEAT</div>
+      <div class="mode-btn active" onclick="setMode('COOL')" id="btn-COOL">COOL</div>
+      <div class="mode-btn" onclick="setMode('AUTO')" id="btn-AUTO">AUTO</div>
+      <div class="mode-btn" onclick="setMode('OFF')" id="btn-OFF">OFF</div>
+    </div>
+
+    <div class="section-label">Cooling Setpoint</div>
+    <div class="thermostat-panel" style="padding:14px">
+      <div class="t-label">Target</div>
+      <div class="t-temp-display" id="setpointDisplay" style="font-size:48px;color:var(--cool)">74<span class="t-unit">°F</span></div>
+      <div class="t-controls">
+        <button class="t-btn" onclick="adjustSetpoint(-1)">−</button>
+        <button class="t-btn" onclick="adjustSetpoint(1)">+</button>
+      </div>
+    </div>
+
+    <div class="section-label">Fan Control</div>
+    <div class="mode-selector">
+      <div class="mode-btn active" onclick="setFan('AUTO')" id="fan-AUTO">AUTO</div>
+      <div class="mode-btn" onclick="setFan('ON')" id="fan-ON">ON</div>
+      <div class="mode-btn" onclick="setFan('CIRC')" id="fan-CIRC">CIRC</div>
+    </div>
+
+    <div class="section-label">Outdoor Conditions (60302)</div>
+    <div class="slider-row">
+      <div class="slider-label-row">
+        <span class="slider-label">Outdoor Temp</span>
+        <span class="slider-val" id="outdoorTempLbl">88°F</span>
+      </div>
+      <input type="range" id="outdoorTemp" min="0" max="105" value="88" oninput="updateOutdoor()">
+    </div>
+    <div class="slider-row">
+      <div class="slider-label-row">
+        <span class="slider-label">Outdoor RH</span>
+        <span class="slider-val" id="outdoorRHLbl">65%</span>
+      </div>
+      <input type="range" id="outdoorRH" min="10" max="95" value="65" oninput="updateOutdoor()">
+    </div>
+
+    <div class="section-label">Occupancy</div>
+    <div class="slider-row">
+      <div class="slider-label-row">
+        <span class="slider-label">Occupants</span>
+        <span class="slider-val" id="occupantsLbl">3</span>
+      </div>
+      <input type="range" id="occupants" min="0" max="6" value="3" oninput="updateOccupants()">
+    </div>
+  </div>
+
+  <!-- CENTER: MAIN SIMULATION VIEW -->
+  <div class="center">
+
+    <!-- STATUS CARDS -->
+    <div class="status-grid">
+      <div class="status-card">
+        <div class="status-card-label">COMPRESSOR LOAD</div>
+        <div class="status-card-val val-cool" id="compLoad">47%</div>
+      </div>
+      <div class="status-card">
+        <div class="status-card-label">SYSTEM STATE</div>
+        <div class="status-card-val val-green" id="systemState">COOLING</div>
+      </div>
+      <div class="status-card">
+        <div class="status-card-label">SEER2 (CURRENT)</div>
+        <div class="status-card-val val-blue" id="currentSEER">18.4</div>
+      </div>
+      <div class="status-card">
+        <div class="status-card-label">POWER DRAW</div>
+        <div class="status-card-val val-dim" id="powerDraw">1.24 kW</div>
+      </div>
+    </div>
+
+    <!-- TEMP CHART -->
+    <div class="chart-wrapper">
+      <div class="chart-header">
+        <span class="chart-title">TEMPERATURE HISTORY — 60 MIN WINDOW</span>
+        <span style="font-family:var(--mono);font-size:9px;color:var(--text-muted)">°F</span>
+      </div>
+      <canvas id="tempChart" width="580" height="130"></canvas>
+    </div>
+
+    <!-- REFRIGERANT CIRCUIT -->
+    <div class="chart-wrapper">
+      <div class="chart-header">
+        <span class="chart-title">REFRIGERANT CIRCUIT — LIVE READINGS</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:4px 0">
+        <div style="text-align:center">
+          <div style="font-size:10px;color:var(--text-muted);font-family:var(--mono);margin-bottom:4px">SUCTION PSI</div>
+          <div style="font-family:var(--mono);font-size:22px;font-weight:600;color:var(--cool)" id="suctionPSI">138</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-size:10px;color:var(--text-muted);font-family:var(--mono);margin-bottom:4px">DISCHARGE PSI</div>
+          <div style="font-family:var(--mono);font-size:22px;font-weight:600;color:var(--warm)" id="dischargePSI">412</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-size:10px;color:var(--text-muted);font-family:var(--mono);margin-bottom:4px">SUPERHEAT °F</div>
+          <div style="font-family:var(--mono);font-size:22px;font-weight:600;color:var(--green)" id="superheat">10.2</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-size:10px;color:var(--text-muted);font-family:var(--mono);margin-bottom:4px">SUBCOOLING °F</div>
+          <div style="font-family:var(--mono);font-size:22px;font-weight:600;color:var(--green)" id="subcooling">11.8</div>
+        </div>
+      </div>
+
+      <!-- Piping diagram -->
+      <svg id="circuitSVG" width="100%" height="60" viewBox="0 0 580 60" style="margin-top:8px">
+        <defs>
+          <marker id="arr" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="#4da6ff"/>
+          </marker>
+          <marker id="arrW" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="#ff8c42"/>
+          </marker>
+        </defs>
+        <!-- Boxes -->
+        <rect x="10" y="15" width="90" height="30" rx="4" fill="#1e2535" stroke="#2a3347"/>
+        <text x="55" y="34" fill="#8896b0" font-size="9" text-anchor="middle" font-family="IBM Plex Mono">EVAPORATOR</text>
+        <rect x="230" y="15" width="90" height="30" rx="4" fill="#1e2535" stroke="#2a3347"/>
+        <text x="275" y="34" fill="#8896b0" font-size="9" text-anchor="middle" font-family="IBM Plex Mono">COMPRESSOR</text>
+        <rect x="460" y="15" width="100" height="30" rx="4" fill="#1e2535" stroke="#2a3347"/>
+        <text x="510" y="34" fill="#8896b0" font-size="9" text-anchor="middle" font-family="IBM Plex Mono">CONDENSER</text>
+        <!-- Suction line (cool, top) -->
+        <line x1="100" y1="22" x2="230" y2="22" stroke="#42b0ff" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="165" y="17" fill="#42b0ff" font-size="8" text-anchor="middle" font-family="IBM Plex Mono">SUCTION</text>
+        <!-- Discharge line (hot, top) -->
+        <line x1="320" y1="22" x2="460" y2="22" stroke="#ff8c42" stroke-width="2" marker-end="url(#arrW)"/>
+        <text x="390" y="17" fill="#ff8c42" font-size="8" text-anchor="middle" font-family="IBM Plex Mono">DISCHARGE</text>
+        <!-- Liquid line (cool, bottom) -->
+        <line x1="460" y1="48" x2="100" y2="48" stroke="#2ecc71" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <text x="280" y="57" fill="#2ecc71" font-size="8" text-anchor="middle" font-family="IBM Plex Mono">LIQUID LINE (R-454B)</text>
+      </svg>
+    </div>
+
+    <!-- ZONE MAP -->
+    <div class="chart-wrapper">
+      <div class="chart-header">
+        <span class="chart-title">ZONE TEMPERATURES — 2,400 SQ FT / 4 BEDROOM</span>
+      </div>
+      <div class="zone-grid">
+        <div class="zone-card">
+          <div class="zone-name">MAIN FLOOR — LIVING</div>
+          <div class="zone-temp val-cool" id="z1">72.1°</div>
+          <div class="zone-rh" id="z1rh">RH 49%</div>
+        </div>
+        <div class="zone-card">
+          <div class="zone-name">MAIN FLOOR — KITCHEN</div>
+          <div class="zone-temp val-warm" id="z2">74.3°</div>
+          <div class="zone-rh" id="z2rh">RH 52%</div>
+        </div>
+        <div class="zone-card">
+          <div class="zone-name">UPPER — BEDROOMS</div>
+          <div class="zone-temp val-cool" id="z3">71.8°</div>
+          <div class="zone-rh" id="z3rh">RH 46%</div>
+        </div>
+        <div class="zone-card">
+          <div class="zone-name">LOWER — BASEMENT</div>
+          <div class="zone-temp val-dim" id="z4">68.4°</div>
+          <div class="zone-rh" id="z4rh">RH 55%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: SYSTEM STATUS & FAULTS -->
+  <div class="panel">
+    <div class="panel-title">System Status</div>
+
+    <div class="section-label">Equipment</div>
+    <div class="stat-row"><span class="stat-label">Model</span><span class="stat-value val-dim">26VNA1</span></div>
+    <div class="stat-row"><span class="stat-label">Refrigerant</span><span class="stat-value val-dim">R-454B</span></div>
+    <div class="stat-row"><span class="stat-label">Rated SEER2</span><span class="stat-value val-blue">21.0</span></div>
+    <div class="stat-row"><span class="stat-label">Capacity</span><span class="stat-value val-dim" id="capacityTon">3.0 ton</span></div>
+    <div class="stat-row"><span class="stat-label">Comp. Speed</span><span class="stat-value val-cool" id="compSpeed">47%</span></div>
+    <div class="stat-row"><span class="stat-label">Sound Level</span><span class="stat-value val-green" id="soundLevel">57 dB</span></div>
+
+    <div class="section-label">Blower / Air Handler</div>
+    <div class="stat-row"><span class="stat-label">CFM</span><span class="stat-value val-dim" id="cfm">880</span></div>
+    <div class="stat-row"><span class="stat-label">Fan Mode</span><span class="stat-value val-blue" id="fanModeDisplay">AUTO</span></div>
+    <div class="stat-row"><span class="stat-label">Filter ΔP</span><span class="stat-value val-green" id="filterDP">0.08 in.wc</span></div>
+
+    <div class="section-label">Energy</div>
+    <div class="stat-row"><span class="stat-label">Runtime Today</span><span class="stat-value val-dim" id="runtime">3h 42m</span></div>
+    <div class="stat-row"><span class="stat-label">kWh Today</span><span class="stat-value val-dim" id="kwh">4.6</span></div>
+
+    <div class="section-label">Efficiency</div>
+    <div style="font-family:var(--mono);font-size:10px;color:var(--text-muted);display:flex;justify-content:space-between;margin-bottom:2px">
+      <span>25%</span><span id="seerBar" style="color:var(--carrier-light)">18.4 / 21 SEER2</span><span>100%</span>
+    </div>
+    <div class="eff-bar-bg"><div class="eff-bar-fill" id="effBar" style="width:87%"></div></div>
+
+    <hr class="divider">
+
+    <div class="panel-title">Fault Injection</div>
+    <div style="font-size:11px;color:var(--text-muted);margin-bottom:10px">Inject faults to test thermostat response logic.</div>
+
+    <button class="fault-btn" id="f-lowcharge" onclick="toggleFault('lowcharge')">
+      <span class="fault-dot"></span> Low Refrigerant Charge
+    </button>
+    <button class="fault-btn" id="f-freezeup" onclick="toggleFault('freezeup')">
+      <span class="fault-dot"></span> Coil Freeze-Up
+    </button>
+    <button class="fault-btn" id="f-highhead" onclick="toggleFault('highhead')">
+      <span class="fault-dot"></span> High Head Pressure
+    </button>
+    <button class="fault-btn" id="f-filter" onclick="toggleFault('filter')">
+      <span class="fault-dot"></span> Dirty Filter
+    </button>
+    <button class="fault-btn" id="f-commfail" onclick="toggleFault('commfail')">
+      <span class="fault-dot"></span> Comm Fault (E2)
+    </button>
+
+    <hr class="divider">
+
+    <div class="panel-title">Event Log</div>
+    <div class="alert-log" id="alertLog">
+      <div class="alert-item ok"><span class="alert-time">[00:00] </span>System initialized — 26VNA1</div>
+      <div class="alert-item info"><span class="alert-time">[00:01] </span>Mode: COOL · Setpoint 74°F</div>
+      <div class="alert-item ok"><span class="alert-time">[00:02] </span>Greenspeed® modulation active</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─── STATE ───────────────────────────────────────────
+let state = {
+  mode: 'COOL',
+  fanMode: 'AUTO',
+  setpoint: 74,
+  indoorTemp: 72.0,
+  indoorRH: 48,
+  outdoorTemp: 88,
+  outdoorRH: 65,
+  occupants: 3,
+  compLoad: 47,
+  faults: {},
+  tick: 0,
+  runtimeMin: 222,
+  kwhAccum: 4.6,
+};
+
+const HOUSE = {
+  sqft: 2400,
+  ceilingR: 38,
+  wallR: 19,
+  windowU: 0.30,
+  infiltACH: 0.35,
+  thermalMass: 1800, // BTU/°F
+  designCool: 95, // ASHRAE 1% OAT for Chicago Cook County
+  designHeat: 4,
+};
+
+// Greenspeed capacity curve (% load vs SEER2 efficiency factor)
+function seerFactor(pct) {
+  // At 25% load: ~1.12x rated; at 100%: 0.92x rated
+  return 1.12 - (pct / 100) * 0.20;
+}
+
+function calcCoolingBTU() {
+  const { outdoorTemp, indoorTemp, occupants, faults } = state;
+  const deltaT = Math.max(0, outdoorTemp - indoorTemp);
+  const envelopeLoad = deltaT * 450; // simplified UA
+  const occupantLoad = occupants * 400;
+  const solarGain = Math.max(0, (outdoorTemp - 75) * 120);
+  let total = envelopeLoad + occupantLoad + solarGain;
+  if (faults.filter) total *= 0.80; // dirty filter reduces capacity
+  if (faults.freezeup) total *= 0.55;
+  return Math.max(0, Math.min(total, 36000)); // 3-ton max
+}
+
+function calcCompLoad(bthu) {
+  const maxBTU = 36000;
+  let pct = (bthu / maxBTU) * 100;
+  pct = Math.max(25, Math.min(100, pct));
+  if (state.faults.lowcharge) pct = Math.min(pct * 1.15, 100);
+  if (state.faults.highhead) pct = Math.min(pct * 1.22, 100);
+  return pct;
+}
+
+function calcPower(compPct) {
+  // 26VNA1: ~4.0 kW at 100%, ~1.1 kW at 25%
+  const basePow = 1.1 + (compPct - 25) / 75 * 2.9;
+  const fanPow = 0.18;
+  return basePow + fanPow;
+}
+
+function calcSEER(compPct) {
+  const rated = 21.0;
+  const factor = seerFactor(compPct);
+  let s = rated * factor;
+  if (state.faults.lowcharge) s *= 0.78;
+  if (state.faults.highhead) s *= 0.82;
+  return Math.max(8, Math.min(22, s));
+}
+
+// ─── SIMULATION TICK ─────────────────────────────────
+const tempHistory = Array(60).fill(72);
+const outdoorHistory = Array(60).fill(88);
+
+function tick() {
+  state.tick++;
+  const { mode, setpoint, indoorTemp, outdoorTemp, faults } = state;
+
+  // Thermal model
+  const coolingBTU = (mode === 'COOL' || mode === 'AUTO') && !faults.commfail
+    ? calcCoolingBTU() : 0;
+  const internalGain = state.occupants * 250 + 800; // appliances + people
+  const envelopeGain = Math.max(0, outdoorTemp - indoorTemp) * 12;
+  const netBTU = internalGain + envelopeGain - coolingBTU;
+  const dT = netBTU / (state.thermalMass || 1800) / 60; // per second → per tick
+  let newTemp = indoorTemp + dT * 0.5;
+
+  // Clamp to reasonable range
+  newTemp = Math.max(60, Math.min(90, newTemp));
+  state.indoorTemp = newTemp;
+
+  // Humidity model
+  const baseRH = 35 + (state.outdoorRH - 35) * 0.45;
+  const occupantRH = state.occupants * 1.2;
+  let targetRH = baseRH + occupantRH;
+  if (mode === 'COOL' && !faults.commfail) {
+    targetRH -= (coolingBTU / 36000) * 18; // dehumidification
+  }
+  state.indoorRH += (targetRH - state.indoorRH) * 0.05;
+  state.indoorRH = Math.max(25, Math.min(75, state.indoorRH));
+
+  // Compressor
+  const bthu = calcCoolingBTU();
+  state.compLoad = calcCompLoad(bthu);
+  if (mode === 'OFF' || faults.commfail) state.compLoad = 0;
+
+  // Energy
+  const power = calcPower(state.compLoad);
+  if (mode !== 'OFF') {
+    state.runtimeMin += 1/60;
+    state.kwhAccum += power / 3600;
+  }
+
+  // Refrigerant readings
+  const baseSuction = 120 + (state.compLoad / 100) * 30;
+  const baseDischarge = 350 + (state.outdoorTemp - 75) * 4 + (state.compLoad / 100) * 80;
+  const sh = faults.lowcharge ? 6 + Math.random() * 4 : 9 + Math.random() * 2;
+  const sc = faults.lowcharge ? 4 + Math.random() * 2 : 10 + Math.random() * 3;
+  const suctionPSI = faults.lowcharge ? baseSuction - 22 : baseSuction + (Math.random()-0.5)*3;
+  const dischargePSI = faults.highhead ? baseDischarge + 60 : baseDischarge + (Math.random()-0.5)*5;
+
+  // Zone temps
+  const zoneOffset = [0, 2.2, -0.3, -3.7];
+  const zoneRH = [1, 4, -2, 7];
+
+  // History
+  tempHistory.push(parseFloat(state.indoorTemp.toFixed(1)));
+  tempHistory.shift();
+  outdoorHistory.push(outdoorTemp);
+  outdoorHistory.shift();
+
+  // ─── DOM UPDATE ──────────────────────────────────
+  const seer = calcSEER(state.compLoad);
+  const power2 = calcPower(state.compLoad);
+  const effPct = (seer / 21) * 100;
+
+  // Main displays
+  el('indoorTemp').innerHTML = state.indoorTemp.toFixed(1) + '<span class="t-unit">°F</span>';
+  el('indoorTemp').style.color = state.indoorTemp > state.setpoint + 1 ? 'var(--warm)' : 'var(--cool)';
+  el('indoorRH').innerHTML = state.indoorRH.toFixed(0) + '<span style="font-size:14px;color:var(--text-dim)"> %RH</span>';
+  el('compLoad').textContent = Math.round(state.compLoad) + '%';
+  el('compSpeed').textContent = Math.round(state.compLoad) + '%';
+  el('currentSEER').textContent = seer.toFixed(1);
+  el('seerBar').textContent = seer.toFixed(1) + ' / 21 SEER2';
+  el('powerDraw').textContent = power2.toFixed(2) + ' kW';
+  el('effBar').style.width = effPct.toFixed(0) + '%';
+  el('suctionPSI').textContent = Math.round(suctionPSI);
+  el('dischargePSI').textContent = Math.round(dischargePSI);
+  el('superheat').textContent = sh.toFixed(1);
+  el('subcooling').textContent = sc.toFixed(1);
+  el('superheat').className = faults.lowcharge ? 'val-red' : 'val-green';
+  el('subcooling').className = faults.lowcharge ? 'val-red' : 'val-green';
+  el('dischargePSI').className = faults.highhead ? 'val-red' : 'val-warm';
+
+  // Zones
+  const zBase = state.indoorTemp;
+  const zRHBase = state.indoorRH;
+  ['z1','z2','z3','z4'].forEach((id,i) => {
+    el(id).textContent = (zBase + zoneOffset[i]).toFixed(1) + '°';
+    el(id+'rh').textContent = 'RH ' + Math.round(zRHBase + zoneRH[i]) + '%';
+  });
+
+  // System state label
+  let sysLabel = 'STANDBY', sysColor = 'var(--text-dim)';
+  if (faults.commfail) { sysLabel = 'FAULT E2'; sysColor = 'var(--red)'; }
+  else if (mode === 'OFF') { sysLabel = 'OFF'; sysColor = 'var(--text-muted)'; }
+  else if (mode === 'COOL' && state.compLoad > 5) { sysLabel = 'COOLING'; sysColor = 'var(--cool)'; }
+  else if (mode === 'HEAT' && state.compLoad > 5) { sysLabel = 'HEATING'; sysColor = 'var(--warm)'; }
+  else if (state.compLoad < 5) { sysLabel = 'SATISFIED'; sysColor = 'var(--green)'; }
+  el('systemState').textContent = sysLabel;
+  el('systemState').style.color = sysColor;
+
+  // Runtime / energy
+  const h = Math.floor(state.runtimeMin / 60);
+  const m = Math.floor(state.runtimeMin % 60);
+  el('runtime').textContent = h + 'h ' + m + 'm';
+  el('kwh').textContent = state.kwhAccum.toFixed(1);
+
+  // CFM
+  const cfm = Math.round(400 + (state.compLoad / 100) * 800);
+  el('cfm').textContent = cfm;
+
+  // Sound
+  const db = state.compLoad < 30 ? 55 : state.compLoad < 60 ? 57 : 62;
+  el('soundLevel').textContent = db + ' dB';
+  el('soundLevel').className = 'stat-value ' + (db <= 57 ? 'val-green' : db <= 60 ? 'val-yellow' : 'val-red');
+
+  // Filter
+  let filterDP = 0.06 + (cfm / 2000) * 0.08;
+  if (faults.filter) filterDP += 0.18;
+  el('filterDP').textContent = filterDP.toFixed(2) + ' in.wc';
+  el('filterDP').className = 'stat-value ' + (filterDP > 0.20 ? 'val-red' : 'val-green');
+
+  drawChart();
+}
+
+// ─── CANVAS CHART ────────────────────────────────────
+function drawChart() {
+  const canvas = el('tempChart');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth || 580;
+  canvas.width = W;
+  const H = 130;
+  ctx.clearRect(0, 0, W, H);
+
+  const pad = { t: 8, b: 20, l: 32, r: 16 };
+  const chartW = W - pad.l - pad.r;
+  const chartH = H - pad.t - pad.b;
+  const minT = 60, maxT = 100;
+
+  // Grid
+  ctx.strokeStyle = '#2a3347';
+  ctx.lineWidth = 0.5;
+  for (let t = 65; t <= 95; t += 5) {
+    const y = pad.t + chartH - (t - minT) / (maxT - minT) * chartH;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+    ctx.fillStyle = '#4a5568'; ctx.font = '9px IBM Plex Mono';
+    ctx.fillText(t + '°', 2, y + 3);
+  }
+
+  // Setpoint line
+  const spY = pad.t + chartH - (state.setpoint - minT) / (maxT - minT) * chartH;
+  ctx.strokeStyle = 'rgba(77,166,255,0.4)';
+  ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, spY); ctx.lineTo(W - pad.r, spY); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Outdoor temp line
+  ctx.strokeStyle = 'rgba(255,140,66,0.6)'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  outdoorHistory.forEach((v, i) => {
+    const x = pad.l + (i / (outdoorHistory.length - 1)) * chartW;
+    const y = pad.t + chartH - (v - minT) / (maxT - minT) * chartH;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Indoor temp line
+  ctx.strokeStyle = '#42b0ff'; ctx.lineWidth = 2;
+  ctx.shadowColor = '#42b0ff'; ctx.shadowBlur = 6;
+  ctx.beginPath();
+  tempHistory.forEach((v, i) => {
+    const x = pad.l + (i / (tempHistory.length - 1)) * chartW;
+    const y = pad.t + chartH - (v - minT) / (maxT - minT) * chartH;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Legend
+  ctx.fillStyle = '#42b0ff'; ctx.fillRect(W - 120, 6, 10, 3);
+  ctx.fillStyle = '#8896b0'; ctx.font = '9px IBM Plex Mono'; ctx.fillText('Indoor', W - 106, 11);
+  ctx.fillStyle = '#ff8c42'; ctx.fillRect(W - 60, 6, 10, 3);
+  ctx.fillStyle = '#8896b0'; ctx.fillText('Outdoor', W - 46, 11);
+}
+
+// ─── CONTROLS ────────────────────────────────────────
+function setMode(m) {
+  state.mode = m;
+  ['HEAT','COOL','AUTO','OFF'].forEach(x => {
+    el('btn-'+x).className = 'mode-btn' + (x === m ? ' active' : '');
+  });
+  addLog(m === 'OFF' ? 'warn' : 'info', 'Mode changed: ' + m + ' · SP ' + state.setpoint + '°F');
+}
+
+function setFan(f) {
+  state.fanMode = f;
+  ['AUTO','ON','CIRC'].forEach(x => el('fan-'+x).className = 'mode-btn' + (x === f ? ' active' : ''));
+  el('fanModeDisplay').textContent = f;
+  addLog('info', 'Fan: ' + f);
+}
+
+function adjustSetpoint(d) {
+  state.setpoint = Math.max(60, Math.min(85, state.setpoint + d));
+  el('setpointDisplay').innerHTML = state.setpoint + '<span class="t-unit">°F</span>';
+  addLog('info', 'Setpoint → ' + state.setpoint + '°F');
+}
+
+function updateOutdoor() {
+  state.outdoorTemp = parseInt(el('outdoorTemp').value);
+  state.outdoorRH = parseInt(el('outdoorRH').value);
+  el('outdoorTempLbl').textContent = state.outdoorTemp + '°F';
+  el('outdoorRHLbl').textContent = state.outdoorRH + '%';
+}
+
+function updateOccupants() {
+  state.occupants = parseInt(el('occupants').value);
+  el('occupantsLbl').textContent = state.occupants;
+}
+
+const activeFaults = {};
+function toggleFault(f) {
+  if (activeFaults[f]) {
+    delete activeFaults[f];
+    delete state.faults[f];
+    el('f-'+f).classList.remove('active');
+    addLog('ok', 'Fault cleared: ' + f);
+  } else {
+    activeFaults[f] = true;
+    state.faults[f] = true;
+    el('f-'+f).classList.add('active');
+    const msgs = {
+      lowcharge: 'FAULT: Low refrigerant charge detected',
+      freezeup: 'FAULT: Evaporator freeze protection triggered',
+      highhead: 'FAULT: High head pressure — outdoor fan check',
+      filter: 'WARN: High filter ΔP — replace filter',
+      commfail: 'FAULT E2: Comm loss — thermostat/board',
+    };
+    addLog('warn', msgs[f]);
+  }
+}
+
+let logTick = 3;
+function addLog(type, msg) {
+  logTick++;
+  const min = Math.floor(logTick / 60).toString().padStart(2,'0');
+  const sec = (logTick % 60).toString().padStart(2,'0');
+  const div = document.createElement('div');
+  div.className = 'alert-item ' + type;
+  div.innerHTML = '<span class="alert-time">[' + min + ':' + sec + '] </span>' + msg;
+  const log = el('alertLog');
+  log.insertBefore(div, log.firstChild);
+  while (log.children.length > 12) log.removeChild(log.lastChild);
+}
+
+function el(id) { return document.getElementById(id); }
+
+// Start simulation
+setInterval(tick, 1000);
+tick();
+</script>
+</body>
+</html>
