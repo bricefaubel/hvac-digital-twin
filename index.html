@@ -331,18 +331,21 @@
       <div class="mode-btn" onclick="setFan('CIRC')" id="fan-CIRC">CIRC</div>
     </div>
 
-    <div class="section-label">Outdoor Conditions (60302)</div>
+    <div class="section-label" style="display:flex;justify-content:space-between;align-items:center">
+      <span>Outdoor Conditions (60302)</span>
+      <span id="weatherBadge" style="font-size:9px;color:var(--text-muted);font-family:var(--mono)">FETCHING…</span>
+    </div>
     <div class="slider-row">
       <div class="slider-label-row">
         <span class="slider-label">Outdoor Temp</span>
-        <span class="slider-val" id="outdoorTempLbl">88°F</span>
+        <span class="slider-val" id="outdoorTempLbl">--°F</span>
       </div>
       <input type="range" id="outdoorTemp" min="0" max="105" value="88" oninput="updateOutdoor()">
     </div>
     <div class="slider-row">
       <div class="slider-label-row">
         <span class="slider-label">Outdoor RH</span>
-        <span class="slider-val" id="outdoorRHLbl">65%</span>
+        <span class="slider-val" id="outdoorRHLbl">--%</span>
       </div>
       <input type="range" id="outdoorRH" min="10" max="95" value="65" oninput="updateOutdoor()">
     </div>
@@ -550,6 +553,9 @@ let state = {
   kwhAccum: 4.6,
 };
 
+// Thermostat relay state — true = compressor is calling
+let compCalling = false;
+
 const HOUSE = {
   sqft: 2400,
   ceilingR: 38,
@@ -612,8 +618,21 @@ function tick() {
   state.tick++;
   const { mode, setpoint, indoorTemp, outdoorTemp, faults } = state;
 
+  // ── Thermostat relay logic (1°F deadband) ──────────
+  const DEADBAND = 1.0;
+  if (mode === 'COOL' || mode === 'AUTO') {
+    if (indoorTemp >= setpoint + DEADBAND) compCalling = true;   // call for cooling
+    if (indoorTemp <= setpoint)            compCalling = false;  // satisfied
+  } else if (mode === 'HEAT') {
+    if (indoorTemp <= setpoint - DEADBAND) compCalling = true;
+    if (indoorTemp >= setpoint)            compCalling = false;
+  } else {
+    compCalling = false; // OFF
+  }
+  if (faults.commfail) compCalling = false;
+
   // Thermal model
-  const coolingBTU = (mode === 'COOL' || mode === 'AUTO') && !faults.commfail
+  const coolingBTU = compCalling && (mode === 'COOL' || mode === 'AUTO')
     ? calcCoolingBTU() : 0;
   const internalGain = state.occupants * 250 + 800; // appliances + people
   const envelopeGain = Math.max(0, outdoorTemp - indoorTemp) * 12;
@@ -636,9 +655,8 @@ function tick() {
   state.indoorRH = Math.max(25, Math.min(75, state.indoorRH));
 
   // Compressor
-  const bthu = calcCoolingBTU();
-  state.compLoad = calcCompLoad(bthu);
-  if (mode === 'OFF' || faults.commfail) state.compLoad = 0;
+  const bthu = compCalling ? calcCoolingBTU() : 0;
+  state.compLoad = compCalling ? calcCompLoad(bthu) : 0;
 
   // Energy
   const power = calcPower(state.compLoad);
@@ -860,6 +878,38 @@ function addLog(type, msg) {
 }
 
 function el(id) { return document.getElementById(id); }
+
+// ─── LIVE WEATHER (Open-Meteo, 60302 Oak Park IL) ────
+async function fetchWeather() {
+  try {
+    const res = await fetch(
+      'https://api.open-meteo.com/v1/forecast?latitude=41.8856&longitude=-87.7845' +
+      '&current=temperature_2m,relative_humidity_2m&temperature_unit=fahrenheit&forecast_days=1'
+    );
+    const data = await res.json();
+    const temp = Math.round(data.current.temperature_2m);
+    const rh   = Math.round(data.current.relative_humidity_2m);
+    state.outdoorTemp = temp;
+    state.outdoorRH   = rh;
+    el('outdoorTemp').value      = Math.min(105, Math.max(0, temp));
+    el('outdoorRH').value        = Math.min(95,  Math.max(10, rh));
+    el('outdoorTempLbl').textContent = temp + '°F';
+    el('outdoorRHLbl').textContent   = rh + '%';
+    outdoorHistory.fill(temp);
+    const now = new Date();
+    el('weatherBadge').textContent =
+      'LIVE · ' + now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    el('weatherBadge').style.color = 'var(--green)';
+    addLog('info', 'Live weather: ' + temp + '°F · ' + rh + '% RH (60302)');
+  } catch(e) {
+    el('weatherBadge').textContent = 'OFFLINE';
+    el('weatherBadge').style.color = 'var(--red)';
+  }
+}
+
+// Fetch on load, then every 10 minutes
+fetchWeather();
+setInterval(fetchWeather, 10 * 60 * 1000);
 
 // Start simulation
 setInterval(tick, 1000);
